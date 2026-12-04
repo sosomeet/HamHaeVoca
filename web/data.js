@@ -1,4 +1,6 @@
 const storageKey = 'hamhaevoca.web.v1';
+const fileSizeLimit = 16 * 1024 * 1024;
+const wordbookExtension = /\.(xlsx|csv|tsv|txt)$/i;
 
 export const modes = {
   flash: ['낱말카드', '카드를 뒤집어 단어와 뜻을 확인해요.'],
@@ -25,7 +27,7 @@ export function tags(word) {
 }
 
 export function newWord(values) {
-  return { id: crypto.randomUUID(), wrong: 0, learned: false, ...values };
+  return { id: crypto.randomUUID(), right: 0, wrong: 0, learned: false, ...values };
 }
 
 function starter() {
@@ -48,14 +50,14 @@ function starter() {
   };
 }
 
-export function load() {
+export function load(fallback) {
   const raw = localStorage.getItem(storageKey);
   if (raw) {
     const data = JSON.parse(raw);
     if (Array.isArray(data.books) && Array.isArray(data.folders) && Array.isArray(data.history)) return data;
     throw new Error('저장된 단어장 형식을 읽을 수 없어요.');
   }
-  return starter();
+  return fallback ?? starter();
 }
 
 export function save(data) {
@@ -75,7 +77,123 @@ export function normalizeAnswer(value) {
   return value.trim().replace(/\s+/g, ' ');
 }
 
+const normalizedKey = value => normalizeAnswer(value ?? '').toLowerCase();
+
+export function choiceQuestions(words, direction) {
+  const projected = words.map(word => ({
+    word, term: shuffled([word.term, word.past, word.participle].filter(Boolean))[0], meaning: word.meaning,
+  }));
+  const pools = {};
+  for (const [prompt, answer] of [['term', 'meaning'], ['meaning', 'term']]) {
+    const groups = new Map();
+    const universe = new Map();
+    for (const item of projected) {
+      const promptKey = normalizedKey(item[prompt]);
+      const answerKey = normalizedKey(item[answer]);
+      if (!groups.has(promptKey)) groups.set(promptKey, new Set());
+      groups.get(promptKey).add(answerKey);
+      if (!universe.has(answerKey)) universe.set(answerKey, item[answer]);
+    }
+    pools[prompt] = { groups, universe };
+  }
+  const questions = [];
+  for (const item of shuffled(projected)) {
+    const termCount = pools.term.groups.get(normalizedKey(item.term)).size;
+    const meaningCount = pools.meaning.groups.get(normalizedKey(item.meaning)).size;
+    let first = direction;
+    if (direction === 'mixed') {
+      first = termCount < meaningCount || (termCount === meaningCount && Math.random() < .5) ? 'term' : 'meaning';
+    } else if (direction === 'term' && termCount > 1 && meaningCount === 1) first = 'meaning';
+    else if (direction === 'meaning' && meaningCount > 1 && termCount === 1) first = 'term';
+    for (const prompt of [first, first === 'term' ? 'meaning' : 'term']) {
+      const { groups, universe } = pools[prompt];
+      const accepted = groups.get(normalizedKey(item[prompt]));
+      if (universe.size - accepted.size < 4) continue;
+      const wrong = shuffled([...universe].filter(([key]) => !accepted.has(key))).slice(0, 4).map(([, value]) => value);
+      const reverse = prompt === 'meaning';
+      const answer = reverse ? item.term : item.meaning;
+      questions.push({ word: item.word, reverse, prompt: item[prompt], answer, choices: shuffled([...wrong, answer]) });
+      break;
+    }
+  }
+  return questions;
+}
+
+export function matchingRounds(words) {
+  const frequency = { term: new Map(), meaning: new Map() };
+  const entries = words.map(word => ({ word, term: normalizedKey(word.term), meaning: normalizedKey(word.meaning) }));
+  for (const item of entries) {
+    for (const key of ['term', 'meaning']) frequency[key].set(item[key], (frequency[key].get(item[key]) ?? 0) + 1);
+  }
+  const collisions = item => frequency.term.get(item.term) + frequency.meaning.get(item.meaning);
+  entries.sort((a, b) => collisions(b) - collisions(a));
+  const rounds = [];
+  for (const item of entries) {
+    let round = rounds.find(group => group.words.length < 5 && !group.terms.has(item.term) && !group.meanings.has(item.meaning));
+    if (!round) {
+      round = { words: [], terms: new Set(), meanings: new Set() };
+      rounds.push(round);
+    }
+    round.words.push(item.word);
+    round.terms.add(item.term);
+    round.meanings.add(item.meaning);
+  }
+  return shuffled(rounds.map(round => shuffled(round.words)));
+}
+
 export const wordKey = ({ term, meaning, day }) => JSON.stringify([term.toLowerCase(), meaning, day]);
+
+export function mergeWords(target, incoming) {
+  const previous = new Map(target.map(word => [wordKey(word), word]));
+  let added = 0, updated = 0;
+  for (const word of incoming) {
+    const key = wordKey(word);
+    const existing = previous.get(key);
+    if (existing) {
+      for (const field of ['past', 'participle', 'category', 'example']) {
+        if (word[field]) existing[field] = word[field];
+      }
+      updated++;
+    } else {
+      target.push(word);
+      previous.set(key, word);
+      added++;
+    }
+  }
+  return { added, updated };
+}
+
+export async function listFolderFiles() {
+  const folder = new URL('./wordbooks/', import.meta.url);
+  const response = await fetch(folder, { cache: 'no-store', redirect: 'error' });
+  if (!response.ok) throw new Error('단어장 폴더를 열 수 없어요.');
+  const document = new DOMParser().parseFromString(await response.text(), 'text/html');
+  const links = new Map();
+  for (const link of document.querySelectorAll('a[href]')) {
+    const url = new URL(link.getAttribute('href'), folder);
+    if (url.origin !== folder.origin || !url.pathname.startsWith(folder.pathname) || url.search || url.hash) continue;
+    const name = decodeURIComponent(url.pathname.slice(folder.pathname.length));
+    if (name.startsWith('.') || name.startsWith('~$') || /[/\\]/.test(name) || !wordbookExtension.test(name)) continue;
+    links.set(name, { url, name });
+  }
+  return [...links.values()].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+}
+
+export async function readFolderFile(entry, previous) {
+  const response = await fetch(entry.url, { cache: 'no-store', redirect: 'error' });
+  if (!response.ok) throw new Error('단어장 파일을 열 수 없어요.');
+  if (Number(response.headers.get('Content-Length')) > fileSizeLimit) {
+    throw new Error('16MB 이하의 파일을 선택해 주세요.');
+  }
+  const bytes = await response.arrayBuffer();
+  if (bytes.byteLength > fileSizeLimit) throw new Error('16MB 이하의 파일을 선택해 주세요.');
+  const hash = await crypto.subtle.digest('SHA-256', bytes);
+  const version = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+  if (version === previous) return null;
+  const result = await importFile(new File([bytes], entry.name));
+  if (!result.words.length) throw new Error('가져올 단어가 없어요.');
+  return { version, words: result.words };
+}
 
 function readDelimited(input, delimiter) {
   const rows = [];
@@ -250,7 +368,7 @@ async function workbookRows(buffer) {
 }
 
 export async function importFile(file) {
-  if (file.size > 16 * 1024 * 1024) throw new Error('16MB 이하의 파일을 선택해 주세요.');
+  if (file.size > fileSizeLimit) throw new Error('16MB 이하의 파일을 선택해 주세요.');
   const extension = file.name.split('.').pop().toLowerCase();
   if (extension === 'xlsx') return normalizeRows(await workbookRows(await file.arrayBuffer()));
   if (!['csv', 'tsv', 'txt'].includes(extension)) throw new Error('XLSX, CSV, TSV, TXT 파일을 선택해 주세요.');
