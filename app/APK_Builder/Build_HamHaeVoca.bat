@@ -16,8 +16,9 @@ set "PROJECT_DIR="
 if exist "%CONFIG_FILE%" (
   set /p PROJECT_DIR=<"%CONFIG_FILE%"
 )
+if defined PROJECT_DIR if not exist "%PROJECT_DIR%\gradlew.bat" set "PROJECT_DIR="
 if not defined PROJECT_DIR if exist "%BUILDER_DIR%gradlew.bat" set "PROJECT_DIR=%BUILDER_DIR%"
-if not defined PROJECT_DIR if exist "D:\Dev_Project\HamHaeVoca\gradlew.bat" set "PROJECT_DIR=D:\Dev_Project\HamHaeVoca"
+if not defined PROJECT_DIR if exist "%BUILDER_DIR%..\gradlew.bat" for %%I in ("%BUILDER_DIR%..") do set "PROJECT_DIR=%%~fI"
 
 echo ========================================================
 echo HamHaeVoca - Reusable APK Builder

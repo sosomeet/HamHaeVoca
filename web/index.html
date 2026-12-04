@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="함해보카에서 나만의 단어장을 만들고 낱말카드, 시험, 맞추기로 반복 학습하세요.">
+  <meta name="theme-color" content="#f6f7f9">
+  <link rel="icon" href="./assets/icon.webp">
+  <link rel="stylesheet" href="./styles.css">
+  <title>함해보카 — 나의 단어장</title>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="frame header-inner">
+      <a class="brand" href="#home"><img src="./assets/icon.webp" alt="" width="34" height="34">함해보카</a>
+      <nav aria-label="주 메뉴">
+        <a href="#home" data-nav="home">홈</a>
+        <a href="#books" data-nav="books">단어장</a>
+        <a href="#history" data-nav="history">학습 기록</a>
+      </nav>
+      <button class="button primary header-action" data-action="new-book"><span aria-hidden="true">＋</span> 단어장 만들기</button>
+    </div>
+  </header>
+  <main id="main" class="frame" tabindex="-1"></main>
+  <footer class="frame site-footer"><strong>함해보카</strong><span>단어장과 학습 기록은 이 브라우저에 저장됩니다.</span></footer>
+  <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+  <p id="notice" class="notice" role="status" hidden></p>
+</body>
+</html>
