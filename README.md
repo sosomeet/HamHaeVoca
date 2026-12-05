@@ -71,7 +71,11 @@ Android는 Java, Android XML, SQLite를 사용한다. SDK는 Min 21, Target 32, 
 
 ## 실행과 검증
 
-웹은 저장소 루트에서 아래 명령을 실행한 뒤 [로컬 웹](http://127.0.0.1:8000/)을 연다.
+Windows에서는 저장소 루트의 [HamHaeVoca-Web.exe](HamHaeVoca-Web.exe)를 더블클릭한다. 실행 파일 옆 `web/` 폴더를 사용해 로컬 서버를 시작하고 기본 브라우저에 [함해보카](http://127.0.0.1:8000/)를 연다. 서버 창을 닫거나 Ctrl+C를 누르면 서버가 종료된다. 기존 Python 서버가 같은 포트를 사용 중이면 먼저 그 서버를 종료한다.
+
+실행 파일은 Windows의 .NET Framework 4.x를 사용한다. 소스를 수정해 실행 파일을 다시 만들려면 저장소 루트에서 `.\web\launcher\Build.bat`를 실행한다. 웹 화면과 단어장 파일은 실행할 때 `web/`에서 읽는다.
+
+Python으로 실행할 때는 저장소 루트에서 아래 명령을 실행한다.
 
 ```powershell
 python -m http.server 8000 --bind 127.0.0.1 --directory web
