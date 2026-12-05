@@ -142,6 +142,10 @@ input:not([type="checkbox"]), select, textarea { max-width: 100%; min-width: 0; 
 .flash-stage[data-feedback="missed"] { background: var(--danger-soft); box-shadow: inset 0 0 0 2px var(--danger); }
 .flashcard { border: 1px solid var(--border); width: 100%; background: var(--surface); border-radius: inherit; min-height: clamp(180px, 27vw, 265px); }
 .flashcard:focus-visible { outline-offset: -4px; }
+.flashcard { touch-action: pan-y pinch-zoom; user-select: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .flashcard.is-returning { transition: transform 140ms ease-out; }
+}
 .flashcard strong { font-size: var(--main-size, 2rem); }
 .flash-example { font-size: var(--example-size, 1.125rem); margin: 12px auto 0; max-width: 62ch; }
 .flash-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
@@ -163,6 +167,12 @@ input:not([type="checkbox"]), select, textarea { max-width: 100%; min-width: 0; 
 label { display: grid; gap: 5px; }
 label.check { display: flex; align-items: center; gap: 6px; }
 fieldset { min-width: 0; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.import-preview-table { overflow: auto; max-height: 260px; border: 1px solid var(--border); border-radius: 10px; }
+.import-preview-table table { width: 100%; border-collapse: collapse; text-align: left; font-size: .88rem; }
+.import-preview-table th, .import-preview-table td { padding: 7px 10px; vertical-align: top; border-bottom: 1px solid var(--border); }
+.import-preview-table th { position: sticky; top: 0; background: var(--surface-alt); }
+.import-preview-table td:last-child { min-width: 7em; }
+.import-page { margin-top: 7px; }
 dialog { width: min(540px, calc(100% - 28px)); max-height: calc(100% - 28px); overflow: auto; border: 1px solid var(--border); border-radius: 22px; padding: 24px; color: var(--text); background: var(--surface); }
 dialog::backdrop { background: rgba(17,17,17,.38); }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 15px; }

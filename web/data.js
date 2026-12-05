@@ -141,26 +141,55 @@ export function matchingRounds(words) {
   return shuffled(rounds.map(round => shuffled(round.words)));
 }
 
-export const wordKey = ({ term, meaning, day }) => JSON.stringify([term.toLowerCase(), meaning, day]);
+export const wordKey = ({ term, meaning, day }) => JSON.stringify([normalizedKey(term), normalizedKey(meaning), day]);
 
 export function mergeWords(target, incoming) {
-  const previous = new Map(target.map(word => [wordKey(word), word]));
-  let added = 0, updated = 0;
-  for (const word of incoming) {
-    const key = wordKey(word);
-    const existing = previous.get(key);
-    if (existing) {
-      for (const field of ['past', 'participle', 'category', 'example']) {
-        if (word[field]) existing[field] = word[field];
-      }
-      updated++;
-    } else {
-      target.push(word);
-      previous.set(key, word);
-      added++;
+  const exact = word => JSON.stringify([normalizedKey(word.term), normalizedKey(word.meaning)]);
+  const term = word => normalizedKey(word.term);
+  const group = (words, key) => {
+    const groups = new Map();
+    for (const word of words) {
+      const id = key(word);
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id).push(word);
     }
-  }
-  return { added, updated };
+    return groups;
+  };
+  const byExact = group(target, exact);
+  const byTerm = group(target, term);
+  const incomingTerms = group(incoming, term);
+  const used = new Set();
+  const matchExact = (word, sameDay) => {
+    const match = byExact.get(exact(word))?.find(item => !used.has(item.id) && (!sameDay || item.day === word.day));
+    if (match) used.add(match.id);
+    return match;
+  };
+  const sameDay = incoming.map(word => matchExact(word, true));
+  const exactMatches = incoming.map((word, index) => sameDay[index] ?? matchExact(word, false));
+  let added = 0, updated = 0, unchanged = 0;
+  const merged = incoming.map((word, index) => {
+    let match = exactMatches[index];
+    if (!match && incomingTerms.get(term(word)).length === 1) {
+      const unused = (byTerm.get(term(word)) ?? []).filter(item => !used.has(item.id));
+      if (unused.length === 1) {
+        match = unused[0];
+        used.add(match.id);
+      }
+    }
+    if (!match) {
+      added++;
+      return word;
+    }
+    const fields = ['term', 'meaning', 'day', 'past', 'participle', 'category', 'example'];
+    if (fields.some(field => (match[field] ?? '') !== (word[field] ?? ''))) updated++;
+    else unchanged++;
+    const content = Object.fromEntries(fields.map(field => [field, word[field] ?? '']));
+    return { ...match, ...content };
+  });
+  const retained = target.filter(word => !used.has(word.id));
+  target.length = 0;
+  for (const word of merged.concat(retained)) target.push(word);
+  return { added, updated, unchanged, retained: retained.length };
 }
 
 export async function listFolderFiles() {
@@ -195,7 +224,7 @@ export async function readFolderFile(entry, previous) {
   return { version, words: result.words };
 }
 
-function readDelimited(input, delimiter) {
+function readDelimited(input, delimiter, sample = false) {
   const rows = [];
   let row = [], cell = '', quoted = false;
   for (let i = 0; i < input.length; i++) {
@@ -218,28 +247,27 @@ function readDelimited(input, delimiter) {
       cell += char;
     }
   }
-  if (quoted) throw new Error('닫히지 않은 따옴표가 있어요.');
-  if (cell || row.length) rows.push([...row, cell]);
+  if (quoted && !sample) throw new Error('닫히지 않은 따옴표가 있어요.');
+  if (!quoted && (cell || row.length)) rows.push([...row, cell]);
   return rows;
 }
 
 export function parseText(text, extension) {
   const input = text.replace(/^\uFEFF/, '');
-  if (extension === 'csv' || extension === 'tsv') {
-    return readDelimited(input, extension === 'csv' ? ',' : '\t');
-  }
-  let best = [], bestScore = -1;
-  for (const delimiter of ['\t', ',', ';', '|']) {
-    const rows = readDelimited(input, delimiter);
+  const preferred = extension === 'csv' ? ',' : '\t';
+  const candidates = new Set([preferred, '\t', ',', ';', '|']);
+  let best = preferred, bestScore = -1;
+  for (const delimiter of candidates) {
+    const rows = readDelimited(input.slice(0, 16384), delimiter, true);
     const sample = rows.filter(row => row.some(cell => cell.trim())).slice(0, 12);
     const width = sample[0]?.length ?? 0;
     const score = sample.reduce((total, row) => total + (row.length < 2 ? 0 : row.length === width ? 3 : 1), 0);
     if (score > bestScore) {
-      best = rows;
+      best = delimiter;
       bestScore = score;
     }
   }
-  return best;
+  return readDelimited(input, best);
 }
 
 export function normalizeRows(rows) {
@@ -251,7 +279,7 @@ export function normalizeRows(rows) {
   const hasHeader = verb || ['vocabulary', 'word', 'term', '단어', '표제어'].includes(names[0])
     || ['mean', 'meaning', '뜻', '의미'].includes(names[1]);
   const exampleColumn = names.findIndex(cell => ['example', '예문'].includes(cell));
-  const words = [], seen = new Set();
+  const words = [], preview = [], seen = new Set();
   let invalid = 0, duplicate = 0;
   for (const row of hasHeader ? body : [header, ...body]) {
     if (!row.length) continue;
@@ -262,20 +290,24 @@ export function normalizeRows(rows) {
     const day = (row[verb ? 4 : 2] ?? '').replace(/^day\s*/i, '').replace(/^(\d+)\.0+$/, '$1');
     const category = row[verb ? 5 : 3] ?? '';
     const example = row[exampleColumn >= 0 ? exampleColumn : verb ? 6 : 4] ?? '';
+    const values = { term, meaning, day, category, example, past, participle };
     if (!term || !meaning || (verb && (!past || !participle))) {
       invalid++;
+      preview.push({ ...values, status: !term || !meaning ? 'missing' : 'forms' });
       continue;
     }
-    const values = { term, meaning, day, category, example, past, participle };
     const key = wordKey(values);
     if (seen.has(key)) {
       duplicate++;
+      preview.push({ ...values, status: 'duplicate' });
       continue;
     }
     seen.add(key);
-    words.push(newWord(values));
+    const word = newWord(values);
+    words.push(word);
+    preview.push(word);
   }
-  return { words, invalid, duplicate };
+  return { words, preview, invalid, duplicate };
 }
 
 async function workbookRows(buffer) {

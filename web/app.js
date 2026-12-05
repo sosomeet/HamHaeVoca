@@ -2,6 +2,7 @@ import {
   choiceQuestions, importFile, listFolderFiles, load, matchingRounds, mergeWords, modes, newWord, normalizeAnswer,
   partsOfSpeech, readFolderFile, save, shuffled, tags,
 } from './data.js';
+import { bindFlashGestures } from './flash-gestures.js';
 
 const main = document.querySelector('main');
 const dialog = document.querySelector('dialog');
@@ -385,7 +386,8 @@ function importEditor(book) {
       <p class="muted">XLSX · CSV · TSV · TXT<br>열 순서: 단어, 뜻, Day, 분류, 예문<br>동사 변화형은 현재형, 과거형, 과거분사, 뜻, Day, 분류 순서와 헤더를 사용하세요.</p>
       <label class="check"><input type="checkbox" name="filterDays" checked> 가져올 Day 선택</label>
       <fieldset id="import-days" hidden></fieldset>
-      <div id="import-preview" class="muted" aria-live="polite"></div>`, '가져오기');
+      <div id="import-preview" class="muted" aria-live="polite"></div>
+      <div id="import-rows" hidden></div>`, '가져오기');
 }
 
 function confirmDelete(kind, id) {
@@ -486,6 +488,29 @@ function importSelection(parsed, values) {
   return parsed.words.filter(word => selected.has(word.day));
 }
 
+const importPageSize = 25;
+
+function importPreviewRows(container, selected, { parsed, page }) {
+  const first = page * importPageSize;
+  const statusLabels = { missing: '단어 또는 뜻 누락', forms: '동사 변화형 누락', duplicate: '중복' };
+  const total = parsed.preview.length;
+  container.hidden = !total;
+  if (!total) return;
+  container.innerHTML = `<div class="import-preview-table" tabindex="0" aria-label="파일 미리보기 표">
+    <table><thead><tr><th scope="col">번호</th><th scope="col">단어와 뜻</th><th scope="col">Day</th><th scope="col">상태</th></tr></thead>
+      <tbody>${parsed.preview.slice(first, first + importPageSize).map((row, index) => {
+        const state = statusLabels[row.status] ?? (selected.has(row.id) ? '가져오기' : 'Day 제외');
+        const term = [row.term, row.past, row.participle].filter(Boolean).join(' → ');
+        return `<tr><td>${first + index + 1}</td><td><strong>${escape(term || '–')}</strong>
+          <div>${escape(row.meaning || '–')}</div>${row.example ? `<small>${escape(row.example)}</small>` : ''}</td>
+          <td>${escape(row.day || '–')}</td><td>${state}</td></tr>`;
+      }).join('')}</tbody>
+    </table></div>
+    ${total > importPageSize ? `<div class="actions import-page"><small>${first + 1}–${Math.min(total, first + importPageSize)} / ${total}행</small>
+      ${page ? button('이전 행', 'import-page', '', -1) : ''}
+      ${first + importPageSize < total ? button('다음 행', 'import-page', '', 1) : ''}</div>` : ''}`;
+}
+
 function updateImportPreview(form) {
   const file = form.elements.file.files[0];
   const days = form.querySelector('#import-days');
@@ -493,8 +518,10 @@ function updateImportPreview(form) {
   days.hidden = !form.elements.filterDays.checked || !days.querySelector('input');
   if (!file || currentPreview?.file !== file) return;
   const { parsed } = currentPreview;
-  const count = importSelection(parsed, new FormData(form)).length;
-  selected.textContent = `가져올 단어 ${count}개 · 제외 ${parsed.invalid}개 · 중복 ${parsed.duplicate}개`;
+  const words = importSelection(parsed, new FormData(form));
+  const count = words.length;
+  selected.textContent = `전체 ${parsed.preview.length}행 · 가져올 단어 ${count}개 · 오류 ${parsed.invalid}개 · 중복 ${parsed.duplicate}개 · Day 제외 ${parsed.words.length - count}개`;
+  importPreviewRows(form.querySelector('#import-rows'), new Set(words.map(word => word.id)), currentPreview);
   form.querySelector('button[type="submit"]').disabled = !count;
 }
 
@@ -503,8 +530,11 @@ async function previewImport(input) {
   const output = form.querySelector('#import-preview');
   const submit = form.querySelector('button[type="submit"]');
   const days = form.querySelector('#import-days');
+  const rows = form.querySelector('#import-rows');
   days.replaceChildren();
   days.hidden = true;
+  rows.replaceChildren();
+  rows.hidden = true;
   const file = input.files[0];
   if (!file) {
     currentPreview = null;
@@ -517,7 +547,7 @@ async function previewImport(input) {
   try {
     const parsed = await importFile(file);
     if (!output.isConnected || input.files[0] !== file) return;
-    currentPreview = { file, parsed };
+    currentPreview = { file, parsed, page: 0 };
     days.innerHTML = `<legend>Day</legend><div class="actions">${[...new Set(parsed.words.map(word => word.day).filter(Boolean))]
       .map(day => `<label class="check"><input type="checkbox" name="importDay" value="${escape(day)}" checked> Day ${escape(day)}</label>`).join('')}</div>`;
     updateImportPreview(form);
@@ -535,11 +565,11 @@ async function addImport(values) {
   const words = importSelection(parsed, values);
   if (!words.length) throw new Error('가져올 단어가 없어요.');
   let book = getBook(id);
-  let added = 0, updated = 0;
+  let added = 0, updated = 0, unchanged = 0, retained = 0;
   if (book) {
     commit(next => {
       const target = next.books.find(item => item.id === id);
-      ({ added, updated } = mergeWords(target.words, words));
+      ({ added, updated, unchanged, retained } = mergeWords(target.words, words));
     });
   } else {
     book = { id: crypto.randomUUID(), name, folder: values.get('folder'), favorite: false, pinned: false, words };
@@ -547,7 +577,7 @@ async function addImport(values) {
     added = words.length;
   }
   location.hash = bookUrl(book);
-  notify(`${added}개 추가 · ${updated}개 갱신`);
+  notify(`${added}개 추가 · ${updated}개 갱신 · ${unchanged + retained}개 유지`);
 }
 
 function showFolderStatus(message) {
@@ -819,11 +849,14 @@ function restoreFlash(book) {
   const byId = new Map(book.words.map(word => [word.id, word]));
   if (!saved.words.length || saved.words.some(id => !byId.has(id))) return null;
   const questions = ids => ids.map(id => makeQuestion(byId.get(id), 'flash', saved.flash.direction));
+  const queue = questions(saved.run.queue);
+  const current = queue[saved.run.position];
+  const stage = current ? Math.min(saved.stage, flashStages(current).length - 1) : 0;
   return {
     bookId: book.id, mode: 'flash', words: saved.words.map(id => byId.get(id)), flash: { ...saved.flash },
-    answers: saved.answers.map(answer => ({ ...answer })), stage: saved.stage,
+    answers: saved.answers.map(answer => ({ ...answer })), stage,
     flashId: saved.id, flashRevision: saved.revision,
-    flashRun: { ...saved.run, queue: questions(saved.run.queue), remaining: questions(saved.run.remaining) },
+    flashRun: { ...saved.run, queue, remaining: questions(saved.run.remaining) },
   };
 }
 
@@ -854,28 +887,23 @@ function changeFlash(change, update = () => {}) {
   }
 }
 
-function applyFlashSettings(values) {
-  const settings = readFlashPreferences(values);
-  const changedOrder = settings.order !== study.flash.order;
-  const run = study.flashRun;
-  const book = getBook(study.bookId);
-  const updateQuestions = (questions, reorder) => {
-    let words = questions.map(question => question.word);
-    if (reorder && changedOrder) {
-      const originalOrder = new Map(book.words.map((word, index) => [word.id, index]));
-      words.sort((a, b) => (originalOrder.get(a.id) ?? Infinity) - (originalOrder.get(b.id) ?? Infinity));
-      words = orderFlashWords(words, settings.order);
-    }
-    return words.map(word => makeQuestion(word, 'flash', settings.direction));
-  };
+function applyFlashSettings(settings, restart) {
   changeFlash(() => {
     study.flash = settings;
-    run.queue = [
-      ...updateQuestions(run.queue.slice(0, run.position), false),
-      ...updateQuestions(run.queue.slice(run.position), true),
-    ];
-    run.remaining = updateQuestions(run.remaining, true);
-    study.stage = 0;
+    const questionFor = word => makeQuestion(word, 'flash', settings.direction);
+    if (restart) {
+      const ids = new Set(study.words.map(word => word.id));
+      const words = getBook(study.bookId).words.filter(word => ids.has(word.id));
+      const remaining = orderFlashWords(words, settings.order).map(questionFor);
+      study.answers = [];
+      study.flashRun = { remaining, covered: 0, batchNumber: 0, batchSize: 0 };
+      beginFlashBatch();
+    } else {
+      const run = study.flashRun;
+      run.queue = run.queue.map(question => questionFor(question.word));
+      run.remaining = run.remaining.map(question => questionFor(question.word));
+      study.stage = 0;
+    }
   }, next => {
     next.preferences ??= {};
     next.preferences.flash = settings;
@@ -941,7 +969,7 @@ function flashView(book) {
         ${button('미암기', 'flash-answer', '', 'no')}
         ${button('카드 뒤집기', 'flip')}
         ${button('암기', 'flash-answer', 'primary', 'yes')}</div>
-      <p class="muted flash-keys">↑ ↓ 카드 뒤집기 · ← 미암기 · → 암기</p>`;
+      <p class="muted flash-keys">↑ ↓ 카드 뒤집기 · ← 미암기 · → 암기. 카드를 좌우로 밀어서도 판정할 수 있어요.</p>`;
   }
   return `<div class="study flash-study"><div class="study-head"><h1>${modes.flash[0]}</h1>
     <div class="actions">${button('설정', 'flash-settings', 'light')}<a class="button light" href="${bookUrl(book)}">학습 나가기</a></div></div>
@@ -1265,19 +1293,23 @@ async function animateFlash(action) {
   const flip = action === 'flip';
   const learned = action === 'learned';
   const advance = () => flip ? flipFlash() : judgeFlash(learned);
+  const stage = card.parentElement;
+  const reset = () => {
+    card.style.removeProperty('transform');
+    delete stage.dataset.feedback;
+  };
   if (!card.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    advance();
+    try { advance(); } finally { reset(); }
     return;
   }
 
-  const stage = card.parentElement;
   session.flashMoving = true;
   let movement;
   try {
     if (!flip) stage.dataset.feedback = action;
     const direction = learned ? 1 : -1;
     const exit = flip ? [{ opacity: 1 }, { opacity: 0 }] : [
-      { transform: 'translateX(0) rotate(0deg)', opacity: 1 },
+      { transform: card.style.transform || 'translateX(0) rotate(0deg)', opacity: 1 },
       { transform: `translateX(${direction * 110}%) rotate(${direction * 12}deg)`, opacity: 0 },
     ];
     movement = card.animate(exit, { duration: flip ? 80 : 180, easing: 'ease-out', fill: 'forwards' });
@@ -1294,7 +1326,7 @@ async function animateFlash(action) {
     if (error.name !== 'AbortError') throw error;
   } finally {
     movement?.cancel();
-    delete stage.dataset.feedback;
+    reset();
     session.flashMoving = false;
   }
 }
@@ -1321,6 +1353,12 @@ async function clicks(event) {
           '초기화');
         break;
       case 'import': importEditor(getBook(value)); break;
+      case 'import-page': {
+        currentPreview.page += Number(value);
+        updateImportPreview(dialog.querySelector('form'));
+        dialog.querySelector(`[data-action="import-page"][data-value="${value}"]`)?.focus();
+        break;
+      }
       case 'scan-folder': void refreshFolderImports(true); break;
       case 'folder': folder = value; render(); break;
       case 'select-books': selectingBooks = true; render(); break;
@@ -1469,13 +1507,23 @@ async function submitForm(event) {
         });
       });
       notify('설정을 저장했어요.');
-    } else if (kind === 'flash-settings') applyFlashSettings(values);
+    } else if (kind === 'flash-settings') {
+      const settings = readFlashPreferences(values);
+      if (settings.order !== study.flash.order || settings.batch !== study.flash.batch) {
+        formModal('낱말카드 다시 시작', 'flash-settings-restart',
+          '<p>순서 또는 묶음 크기를 바꾸면 첫 묶음부터 시작해요. 지금까지 저장한 암기 상태와 오답 횟수는 유지돼요.</p>'
+          + Object.entries(settings).map(([key, value]) => `<input type="hidden" name="${key}" value="${escape(value)}">`).join(''),
+          '다시 시작', button('설정으로 돌아가기', 'flash-settings'));
+        return;
+      }
+      applyFlashSettings(settings, false);
+    } else if (kind === 'flash-settings-restart') applyFlashSettings(readFlashPreferences(values), true);
     else if (kind === 'study') startStudy(values, form);
     else if (kind === 'import') await addImport(values);
     else handleDataForm(kind, values);
     if (dialog.open) dialog.close();
     render();
-    if (kind === 'flash-settings') main.querySelector('[data-action="flash-settings"]')?.focus();
+    if (kind.startsWith('flash-settings')) main.querySelector('[data-action="flash-settings"]')?.focus();
   } catch (error) {
     const preview = form.querySelector('#import-preview');
     const message = error.name === 'QuotaExceededError' ? '브라우저 저장 공간이 부족해요.' : error.message;
@@ -1497,6 +1545,7 @@ async function submitForm(event) {
 
 try {
   data = load();
+  bindFlashGestures(main, () => study?.mode === 'flash' && !study.flashMoving && route().page === 'study' && !dialog.open);
   document.addEventListener('click', clicks);
   document.addEventListener('keydown', flashKeys);
   main.addEventListener('dblclick', event => {
