@@ -14,7 +14,7 @@ internal static class Program
     private const string Address = "http://127.0.0.1:8000/";
     private const string Host = "127.0.0.1:8000";
     private static readonly Encoding Utf8 = new UTF8Encoding(false);
-    private static readonly string WebRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "web");
+    private static readonly string WebRoot = AppDomain.CurrentDomain.BaseDirectory;
     private static readonly Dictionary<string, string> PublicFiles = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         { "/index.html", "text/html; charset=utf-8" },
@@ -41,7 +41,7 @@ internal static class Program
         Console.OutputEncoding = Utf8;
         bool openBrowser = Array.IndexOf(args, "--no-browser") < 0;
         if (!File.Exists(Path.Combine(WebRoot, "index.html")))
-            return StartupError("실행 파일 옆에 web 폴더를 두세요.", openBrowser);
+            return StartupError("실행 파일을 index.html이 있는 web 폴더에 두세요.", openBrowser);
 
         var listener = new TcpListener(IPAddress.Loopback, Port);
         try

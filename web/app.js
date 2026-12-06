@@ -911,6 +911,10 @@ function applyFlashSettings(settings, restart) {
 }
 
 function setFlashRound(queue, round) {
+  if (study.flash.order === 'random') queue = shuffled(queue);
+  else if (study.flash.order === 'name') {
+    queue = [...queue].sort((a, b) => a.word.term.localeCompare(b.word.term, 'ko', { sensitivity: 'base' }));
+  }
   Object.assign(study.flashRun, { queue, round, position: 0, answerStart: study.answers.length });
   study.stage = 0;
 }
@@ -929,6 +933,13 @@ function missedFlashQuestions() {
   return run.queue.filter((_, index) => study.answers[run.answerStart + index]?.correct === false);
 }
 
+function flashCheckpoint() {
+  const run = study.flashRun;
+  if (run.position < run.queue.length) return null;
+  if (missedFlashQuestions().length) return 'review';
+  return run.remaining.length ? 'batch' : 'complete';
+}
+
 function flashStages(question) {
   const { word, reverse } = question;
   const forms = [word.term, word.past, word.participle].filter(Boolean);
@@ -938,51 +949,83 @@ function flashStages(question) {
 
 function flashView(book) {
   const run = study.flashRun;
-  const roundDone = run.position === run.queue.length;
+  const checkpoint = flashCheckpoint();
   const roundAnswers = study.answers.slice(run.answerStart);
   const memorized = roundAnswers.filter(answer => answer.correct).length;
   const missed = roundAnswers.length - memorized;
   const batchTotal = run.batchNumber + Math.ceil(run.remaining.length / study.flash.batch);
   const current = Math.min(run.position + 1, run.queue.length);
+  const total = study.words.length;
   const progress = run.covered + (run.round === 1 ? run.position : run.batchSize);
-  const previous = run.position ? button('이전 단어', 'flash-previous')
-    : '<button type="button" class="button" disabled>이전 단어</button>';
-  let content;
-  if (roundDone) {
-    const continueLabel = run.remaining.length ? '다음 묶음' : '결과 보기';
-    content = `<div class="prompt"><h2>${missed ? '회차 완료' : '묶음 완료'}</h2><p>${progress} / ${study.words.length}개를 확인했어요.</p></div>
-      <div class="actions">${previous}
-        ${missed ? button('미암기 다시 보기', 'flash-retry', 'primary')
-          : button(continueLabel, 'flash-continue', 'primary')}</div>
-      <p class="muted flash-keys">${missed ? '← 미암기 다시 보기' : `→ ${continueLabel}`}</p>`;
+  const previous = `<button type="button" class="button light" data-action="flash-previous" aria-keyshortcuts="Backspace"${run.position ? '' : ' disabled'}>이전 단어</button>`;
+  let canvas, navigation = previous, decisions, shortcuts;
+  if (checkpoint) {
+    const nextCount = Math.min(study.flash.batch, run.remaining.length);
+    const details = {
+      review: ['회차 완료', `아직 미암기한 단어 ${missed}개로 다음 회차를 시작합니다.`, '계속', 'flash-retry', '←'],
+      batch: ['묶음 완료', `전체 ${total}개 중 ${progress}개를 암기했어요. 다음 묶음은 ${nextCount}개입니다.`, `다음 묶음 ${nextCount}개 시작`, 'flash-continue', '→'],
+      complete: ['학습 완료', `전체 ${total}개를 암기했어요.`, '결과 보기', 'flash-continue', '→'],
+    };
+    const [title, message, label, action, key] = details[checkpoint];
+    canvas = `<div class="flash-checkpoint"><div>
+      <span class="flash-checkpoint-mark" aria-hidden="true">${checkpoint === 'review' ? '↻' : '✓'}</span>
+      <h2>${title}</h2><p>${message}</p>
+    </div></div>`;
+    decisions = (checkpoint === 'batch' ? button('나중에 계속', 'flash-pause', 'light') : '') + button(label, action, 'primary');
+    shortcuts = [[label, [key]]];
   } else {
     const question = run.queue[run.position];
     const stages = flashStages(question);
     const revealed = study.stage === stages.length - 1;
     const example = question.word.example;
-    const note = stages.length === 4 && !revealed ? `${study.stage + 1}${example ? `. ${example}` : ''}` : revealed ? example : '';
-    content = `<div class="flash-stage"><button type="button" class="flashcard" data-action="flip" aria-keyshortcuts="ArrowUp ArrowDown"
-      style="--main-size:${study.flash.mainSize / 16}rem;--example-size:${study.flash.exampleSize / 16}rem"><strong>${escape(stages[study.stage])}</strong>
-      <small>${revealed ? '정답 확인' : '카드를 눌러 뒤집기'}</small>
-      ${note ? `<p class="flash-example">${escape(note)}</p>` : ''}</button></div>
-      <div class="actions flash-actions">${previous}
-        ${button('미암기', 'flash-answer', '', 'no')}
-        ${button('카드 뒤집기', 'flip')}
-        ${button('암기', 'flash-answer', 'primary', 'yes')}</div>
-      <p class="muted flash-keys">↑ ↓ 카드 뒤집기 · ← 미암기 · → 암기. 카드를 좌우로 밀어서도 판정할 수 있어요.</p>`;
+    const verb = stages.length === 4;
+    const note = verb && !revealed ? `${study.stage + 1}${example ? `. ${example}` : ''}` : revealed ? example : '';
+    const face = verb ? ['현재형', '과거형', '과거분사', '뜻'][study.stage] : revealed ? '뒷면' : '앞면';
+    canvas = `<div class="flash-board-top"><span class="flash-face-label">${face}</span>
+      <span class="flash-card-position">현재 단어 <strong>${current} / ${run.queue.length}</strong></span></div>
+      <div class="flash-stage"><button type="button" class="flashcard" data-action="flip" aria-keyshortcuts="ArrowUp ArrowDown"
+        style="--main-size:${study.flash.mainSize / 16}rem;--example-size:${study.flash.exampleSize / 16}rem"><strong>${escape(stages[study.stage])}</strong>
+        ${note ? `<p class="flash-example">${escape(note)}</p>` : ''}</button></div>`;
+    navigation += button('카드 뒤집기', 'flip', 'light');
+    decisions = button('미암기', 'flash-answer', '', 'no') + button('암기', 'flash-answer', 'primary', 'yes');
+    shortcuts = [['카드 뒤집기', ['↑', '↓']], ['미암기', ['←']], ['암기', ['→']]];
   }
-  return `<div class="study flash-study"><div class="study-head"><h1>${modes.flash[0]}</h1>
-    <div class="actions">${button('설정', 'flash-settings', 'light')}<a class="button light" href="${bookUrl(book)}">학습 나가기</a></div></div>
-    <div class="panel stack"><div class="study-head"><span class="muted">${escape(book.name)}</span>
-      <span class="muted">전체 진행 ${progress} / ${study.words.length}</span></div>
-      <dl class="flash-summary" aria-label="낱말카드 진행 현황">
-        <div><dt>묶음</dt><dd>${run.batchNumber} / ${batchTotal}</dd></div>
-        <div><dt>회차</dt><dd>${run.round}</dd></div>
-        <div><dt>단어</dt><dd>${current} / ${run.queue.length}</dd></div>
-        <div class="flash-missed"><dt>미암기</dt><dd>${missed}</dd></div>
-        <div class="flash-learned"><dt>암기</dt><dd>${memorized}</dd></div>
-      </dl>
-      <progress max="${study.words.length}" value="${progress}" aria-label="학습 진행률"></progress>${content}</div></div>`;
+  shortcuts.push(['이전 단어', ['Backspace']]);
+  return `<div class="study flash-study">
+    <header class="flash-header">
+      <div><p class="flash-book-name">${escape(book.name)}</p><h1>${modes.flash[0]}</h1></div>
+      <div class="actions">${button('설정', 'flash-settings', 'light')}<a class="button light" href="${bookUrl(book)}">학습 나가기</a></div>
+    </header>
+    <div class="flash-layout">
+      <section class="flash-workspace" aria-label="낱말카드 학습">
+        <div class="flash-board">${canvas}</div>
+        <div class="flash-actions">
+          <div class="flash-navigation">${navigation}</div>
+          <div class="flash-decisions">${decisions}</div>
+        </div>
+      </section>
+      <aside class="flash-sidebar" aria-label="학습 현황과 단축키">
+        <section class="panel flash-progress-panel" aria-labelledby="flash-progress-title">
+          <h2 id="flash-progress-title">학습 진행</h2>
+          <div class="flash-progress-total"><span>전체 진행</span><strong>${progress} <span>/ ${total}</span></strong></div>
+          <progress max="${total}" value="${progress}" aria-label="전체 학습 진행률"></progress>
+          <dl class="flash-summary">
+            <div><dt>묶음</dt><dd>${run.batchNumber} / ${batchTotal}</dd></div>
+            <div><dt>회차</dt><dd>${run.round}</dd></div>
+          </dl>
+          <dl class="flash-round-counts" aria-label="현재 회차 판정">
+            <div class="flash-missed"><dt>미암기</dt><dd>${missed}</dd></div>
+            <div class="flash-learned"><dt>암기</dt><dd>${memorized}</dd></div>
+          </dl>
+        </section>
+        <section class="panel flash-shortcuts-panel" aria-labelledby="flash-shortcuts-title">
+          <h2 id="flash-shortcuts-title">단축키</h2>
+          <dl class="flash-shortcuts">${shortcuts.map(([label, keys]) =>
+            `<div><dt>${label}</dt><dd>${keys.map(key => `<kbd>${key}</kbd>`).join('')}</dd></div>`).join('')}</dl>
+        </section>
+      </aside>
+    </div>
+  </div>`;
 }
 
 function studyView(book) {
@@ -1092,15 +1135,6 @@ function judgeFlash(correct) {
     run.position++;
     study.stage = 0;
   }, next => changeFlashWord(next, decision, false));
-  if (run.position === run.queue.length && !run.remaining.length && !missedFlashQuestions().length) {
-    try {
-      finishStudy();
-    } catch (error) {
-      render();
-      throw error;
-    }
-    return;
-  }
   render();
   (main.querySelector('.flashcard') ?? main.querySelector('[data-action="flash-retry"], [data-action="flash-continue"]'))?.focus();
 }
@@ -1313,6 +1347,7 @@ async function animateFlash(action) {
       { transform: `translateX(${direction * 110}%) rotate(${direction * 12}deg)`, opacity: 0 },
     ];
     movement = card.animate(exit, { duration: flip ? 80 : 180, easing: 'ease-out', fill: 'forwards' });
+    if (!flip) session.flashDecisionAnimation = movement;
     await movement.finished;
     if (study !== session || !card.isConnected || dialog.open
       || route().page !== 'study' || route().id !== session.bookId) return;
@@ -1327,6 +1362,7 @@ async function animateFlash(action) {
   } finally {
     movement?.cancel();
     reset();
+    session.flashDecisionAnimation = null;
     session.flashMoving = false;
   }
 }
@@ -1415,24 +1451,34 @@ async function clicks(event) {
         if (!study.flashMoving) editFlashSettings();
         break;
       case 'flash-previous':
-        if (!study.flashMoving) previousFlash();
+        if (study.flashDecisionAnimation) study.flashDecisionAnimation.cancel();
+        else if (!study.flashMoving) previousFlash();
         break;
       case 'flash-retry': {
+        if (flashCheckpoint() !== 'review') break;
         const missed = missedFlashQuestions();
-        changeFlash(() => setFlashRound(study.flash.order === 'random' ? shuffled(missed) : missed, study.flashRun.round + 1));
+        changeFlash(() => setFlashRound(missed, study.flashRun.round + 1));
         render();
         main.querySelector('.flashcard')?.focus();
         break;
       }
-      case 'flash-continue':
-        if (!study.flashRun.remaining.length) {
+      case 'flash-pause':
+        if (flashCheckpoint() === 'batch') {
+          changeFlash(beginFlashBatch);
+          location.hash = bookUrl(book);
+        }
+        break;
+      case 'flash-continue': {
+        const checkpoint = flashCheckpoint();
+        if (checkpoint === 'complete') {
           finishStudy();
-        } else {
+        } else if (checkpoint === 'batch') {
           changeFlash(beginFlashBatch);
           render();
           main.querySelector('.flashcard')?.focus();
         }
         break;
+      }
       case 'flip': await animateFlash('flip'); break;
       case 'flash-answer': await animateFlash(value === 'yes' ? 'learned' : 'missed'); break;
       case 'choice': grade(study.questions[study.index].choices[Number(value)]); break;
@@ -1464,9 +1510,16 @@ function flashKeys(event) {
     || event.altKey || event.ctrlKey || event.shiftKey || event.metaKey
     || event.target.closest?.('input, textarea, select, [contenteditable]')) return;
 
-  const { queue, position } = study.flashRun;
-  const reviewing = position === queue.length;
-  const shortcuts = reviewing ? {
+  if (event.key === 'Backspace') {
+    event.preventDefault();
+    if (!event.repeat) {
+      if (study.flashDecisionAnimation) study.flashDecisionAnimation.cancel();
+      else main.querySelector('[data-action="flash-previous"]:enabled')?.click();
+    }
+    return;
+  }
+
+  const shortcuts = flashCheckpoint() ? {
     ArrowLeft: '[data-action="flash-retry"]',
     ArrowRight: '[data-action="flash-continue"]',
   } : {

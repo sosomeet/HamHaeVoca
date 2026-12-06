@@ -7,5 +7,5 @@ if not exist "%CSC%" (
   exit /b 1
 )
 
-"%CSC%" /nologo /codepage:65001 /target:exe /optimize+ /out:"%~dp0..\..\HamHaeVoca-Web.exe" "%~dp0Program.cs"
+"%CSC%" /nologo /codepage:65001 /target:exe /optimize+ /out:"%~dp0..\HamHaeVoca-Web.exe" "%~dp0Program.cs"
 exit /b %ERRORLEVEL%
