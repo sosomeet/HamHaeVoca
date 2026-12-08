@@ -24,6 +24,7 @@ import android.widget.Toast;
 
 import com.example.hamhaevoca.data.DatabaseHelper;
 import com.example.hamhaevoca.model.BookSummary;
+import com.example.hamhaevoca.util.NaturalNameOrder;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -61,6 +62,7 @@ public class MainActivity extends LocalizedActivity {
     private final Map<Long, long[]> bookFlags = new HashMap<>();
     private final Set<Long> selectedIds = new LinkedHashSet<>();
     private boolean selectionMode = false;
+    private CheckBox selectAllBooks;
     private int folderSortMode = 0; // 0 name ascending, 1 descending, 2 oldest created, 3 newest created
     private LinearLayout drawerMenu;
     private int sortMode = 0; // 0 latest, 1 oldest, 2 name ascending, 3 name descending
@@ -145,6 +147,8 @@ public class MainActivity extends LocalizedActivity {
                 startActivity(new Intent(MainActivity.this, ImportActivity.class)));
         actionBar = findViewById(R.id.selectionBar);
         selectionLabel = findViewById(R.id.selectionCount);
+        selectAllBooks = findViewById(R.id.selectAllBooks);
+        selectAllBooks.setOnClickListener(v -> selectVisibleBooks(selectAllBooks.isChecked()));
         findViewById(R.id.moveSelectedButton).setOnClickListener(v -> moveSelectedBooks());
         findViewById(R.id.deleteSelectedButton).setOnClickListener(v -> confirmDeleteSelectedBooks());
         findViewById(R.id.favoriteSelectedButton).setOnClickListener(v -> updateSelectedFavorites());
@@ -193,8 +197,8 @@ public class MainActivity extends LocalizedActivity {
         }
         switch (sortMode) {
             case 1: Collections.sort(books, (a,b) -> a.getUpdatedAt().compareTo(b.getUpdatedAt())); break;
-            case 2: Collections.sort(books, (a,b) -> a.getName().compareToIgnoreCase(b.getName())); break;
-            case 3: Collections.sort(books, (a,b) -> b.getName().compareToIgnoreCase(a.getName())); break;
+            case 2: Collections.sort(books, (a,b) -> NaturalNameOrder.compare(a.getName(), b.getName())); break;
+            case 3: Collections.sort(books, (a,b) -> NaturalNameOrder.compare(b.getName(), a.getName())); break;
             default: Collections.sort(books, (a,b) -> b.getUpdatedAt().compareTo(a.getUpdatedAt()));
         }
         // Pinned books always appear first, in the order in which they were pinned.
@@ -208,6 +212,7 @@ public class MainActivity extends LocalizedActivity {
         });
         adapter.setSelection(selectedIds, selectionMode);
         adapter.notifyDataSetChanged();
+        updateSelectionUi();
         emptyView.setText(allBooks.isEmpty() ? t(32) : t(33));
         emptyView.setVisibility(books.isEmpty() ? View.VISIBLE : View.GONE);
     }
@@ -367,10 +372,10 @@ public class MainActivity extends LocalizedActivity {
     private List<DatabaseHelper.Folder> sortedFolders() {
         List<DatabaseHelper.Folder> folders = new ArrayList<>(db.getFolders());
         switch (folderSortMode) {
-            case 1: Collections.sort(folders, (a,b) -> b.name.compareToIgnoreCase(a.name)); break;
+            case 1: Collections.sort(folders, (a,b) -> NaturalNameOrder.compare(b.name, a.name)); break;
             case 2: Collections.sort(folders, (a,b) -> Long.compare(a.id, b.id)); break;
             case 3: Collections.sort(folders, (a,b) -> Long.compare(b.id, a.id)); break;
-            default: Collections.sort(folders, (a,b) -> a.name.compareToIgnoreCase(b.name));
+            default: Collections.sort(folders, (a,b) -> NaturalNameOrder.compare(a.name, b.name));
         }
         return folders;
     }
@@ -413,19 +418,44 @@ public class MainActivity extends LocalizedActivity {
     }
     private void toggleSelected(long id) {
         if (!selectedIds.add(id)) selectedIds.remove(id);
-        adapter.setSelection(selectedIds, selectionMode); updateSelectionUi(); adapter.notifyDataSetChanged();
+        refreshSelection();
+    }
+
+    private void selectVisibleBooks(boolean selected) {
+        for (BookSummary book : books) {
+            if (selected) selectedIds.add(book.getId());
+            else selectedIds.remove(book.getId());
+        }
+        refreshSelection();
+    }
+
+    private void refreshSelection() {
+        adapter.setSelection(selectedIds, selectionMode);
+        updateSelectionUi();
+        adapter.notifyDataSetChanged();
     }
     private void updateSelectionUi() {
         if (actionBar==null) return;
         actionBar.setVisibility(selectionMode ? View.VISIBLE : View.GONE);
         selectionLabel.setText(t(11)+" ("+selectedIds.size()+")");
+        boolean allVisibleSelected = !books.isEmpty();
+        for (BookSummary book : books) {
+            if (!selectedIds.contains(book.getId())) {
+                allVisibleSelected = false;
+                break;
+            }
+        }
+        selectAllBooks.setChecked(allVisibleSelected);
+        selectAllBooks.setEnabled(!books.isEmpty());
         findViewById(R.id.moveSelectedButton).setEnabled(!selectedIds.isEmpty());
         findViewById(R.id.deleteSelectedButton).setEnabled(!selectedIds.isEmpty());
         findViewById(R.id.favoriteSelectedButton).setEnabled(!selectedIds.isEmpty());
         findViewById(R.id.pinSelectedButton).setEnabled(!selectedIds.isEmpty());
     }
     private void leaveSelectionMode() {
-        selectionMode=false; selectedIds.clear(); adapter.setSelection(selectedIds, selectionMode); updateSelectionUi();adapter.notifyDataSetChanged();
+        selectionMode = false;
+        selectedIds.clear();
+        refreshSelection();
     }
     // HOME-04: actions on selected books only; no direct star/pin hit targets in cards.
     private void updateSelectedFavorites() {

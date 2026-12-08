@@ -309,4 +309,5 @@
     <string name="import_split_book_count">만들 단어장: %1$d개</string>
     <string name="import_split_created">Day별 단어장 %1$d개를 만들었습니다.</string>
     <string name="import_day_book_name" translatable="false">%1$s - Day %2$s</string>
+    <string name="select_all_books">모두 선택</string>
 </resources>

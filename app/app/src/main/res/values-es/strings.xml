@@ -308,4 +308,5 @@
     <string name="import_split_by_day">Crear una lista por Day (omitir palabras sin Day)</string>
     <string name="import_split_book_count">Listas por crear: %1$d</string>
     <string name="import_split_created">Listas creadas por Day: %1$d.</string>
+    <string name="select_all_books">Seleccionar todo</string>
 </resources>

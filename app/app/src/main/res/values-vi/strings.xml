@@ -308,4 +308,5 @@
     <string name="import_split_by_day">Tạo sổ từ theo từng Day (bỏ qua từ không có Day)</string>
     <string name="import_split_book_count">Số sổ từ sẽ tạo: %1$d</string>
     <string name="import_split_created">Đã tạo %1$d sổ từ theo Day.</string>
+    <string name="select_all_books">Chọn tất cả</string>
 </resources>

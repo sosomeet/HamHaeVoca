@@ -308,4 +308,5 @@
     <string name="import_split_by_day">Dayごとに単語帳を作成（Dayがない単語は除外）</string>
     <string name="import_split_book_count">作成する単語帳：%1$d冊</string>
     <string name="import_split_created">Dayごとの単語帳を%1$d冊作成しました。</string>
+    <string name="select_all_books">すべて選択</string>
 </resources>

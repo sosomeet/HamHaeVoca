@@ -308,4 +308,5 @@
     <string name="import_split_by_day">Create a book for each Day (skip undated words)</string>
     <string name="import_split_book_count">Books to create: %1$d</string>
     <string name="import_split_created">Created %1$d books by Day.</string>
+    <string name="select_all_books">Select all</string>
 </resources>
