@@ -305,4 +305,7 @@
     <string name="writing_answer_hint">输入答案</string>
     <string name="book_action_choice_exam">选择题测试</string>
     <string name="book_action_word_matching">单词配对</string>
+    <string name="import_split_by_day">按 Day 创建单词本（跳过没有 Day 的单词）</string>
+    <string name="import_split_book_count">将创建 %1$d 个单词本</string>
+    <string name="import_split_created">已按 Day 创建 %1$d 个单词本。</string>
 </resources>

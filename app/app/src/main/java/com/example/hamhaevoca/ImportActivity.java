@@ -12,6 +12,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.Spinner;
 import android.widget.Switch;
@@ -24,6 +25,7 @@ import com.example.hamhaevoca.model.BookSummary;
 import com.example.hamhaevoca.model.MergeResult;
 import com.example.hamhaevoca.model.ParseResult;
 import com.example.hamhaevoca.model.ParsedRow;
+import com.example.hamhaevoca.model.VocabItem;
 import com.example.hamhaevoca.parser.DelimitedTextParser;
 import com.example.hamhaevoca.parser.XlsxParser;
 
@@ -32,8 +34,10 @@ import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 public class ImportActivity extends LocalizedActivity {
@@ -48,6 +52,7 @@ public class ImportActivity extends LocalizedActivity {
     private Button saveButton;
     private Button dayFilterButton;
     private Switch useDayColumnSwitch;
+    private CheckBox splitByDayCheckBox;
     private TextView daySelectionText;
     private LinearLayout previewContainer;
 
@@ -76,6 +81,7 @@ public class ImportActivity extends LocalizedActivity {
         saveButton = findViewById(R.id.saveImportButton);
         dayFilterButton = findViewById(R.id.dayFilterButton);
         useDayColumnSwitch = findViewById(R.id.useDayColumnSwitch);
+        splitByDayCheckBox = findViewById(R.id.splitByDayCheckBox);
         daySelectionText = findViewById(R.id.daySelectionText);
 
 
@@ -88,6 +94,9 @@ public class ImportActivity extends LocalizedActivity {
             if (currentResult != null) renderPreviewAndSummary();
         });
         saveButton.setOnClickListener(v -> saveBook());
+        splitByDayCheckBox.setOnCheckedChangeListener((button, checked) -> {
+            if (currentResult != null) renderPreviewAndSummary();
+        });
         saveButton.setEnabled(false);
         dayFilterButton.setEnabled(false);
 
@@ -269,11 +278,16 @@ public class ImportActivity extends LocalizedActivity {
             previewContainer.addView(rowView);
         }
 
-        int selectedCount = currentResult.countValidRowsForDays(selectedDaysForFiltering());
+        Map<String, List<VocabItem>> dayBooks = shouldSplitByDay() ? currentResult.toVocabItemsByDay(selectedDays) : null;
+        int selectedCount = dayBooks == null ? currentResult.countValidRowsForDays(selectedDaysForFiltering()) : 0;
+        if (dayBooks != null) {
+            for (List<VocabItem> words : dayBooks.values()) selectedCount += words.size();
+        }
         summaryText.setText(Lang.text(ImportActivity.this, R.string.ui_57ff445a7f6b) + currentResult.getTotalRows()
                 + Lang.text(ImportActivity.this, R.string.ui_97870453ac08) + selectedCount
                 + Lang.text(ImportActivity.this, R.string.ui_9911597136a1) + currentResult.getInvalidRows()
                 + Lang.text(ImportActivity.this, R.string.ui_e78e608baae9) + currentResult.getDuplicateRows() + Lang.text(ImportActivity.this, R.string.ui_91c4aeab21f8));
+        if (dayBooks != null) summaryText.append("\n" + getString(R.string.import_split_book_count, dayBooks.size()));
         saveButton.setEnabled(selectedCount > 0);
     }
 
@@ -290,6 +304,7 @@ public class ImportActivity extends LocalizedActivity {
     }
 
     private boolean isRowSelectedByDay(ParsedRow row) {
+        if (shouldSplitByDay()) return selectedDays.contains(row.getDay());
         if (!useDayColumnSwitch.isChecked()) return true;
         if (availableDays.isEmpty() || selectedDays.size() == availableDays.size()) return true;
         return !row.getDay().isEmpty() && selectedDays.contains(row.getDay());
@@ -302,6 +317,7 @@ public class ImportActivity extends LocalizedActivity {
     }
 
     private void updateDaySelectionControls() {
+        splitByDayCheckBox.setVisibility(canSplitByDay() ? View.VISIBLE : View.GONE);
         if (!useDayColumnSwitch.isChecked()) {
             daySelectionText.setVisibility(View.GONE);
             dayFilterButton.setVisibility(View.GONE);
@@ -331,6 +347,14 @@ public class ImportActivity extends LocalizedActivity {
             dayFilterButton.setText(Lang.text(ImportActivity.this, R.string.ui_db1f92e4c563) + label);
             daySelectionText.setText("Day " + label + Lang.text(ImportActivity.this, R.string.ui_862edc0d53af));
         }
+    }
+
+    private boolean canSplitByDay() {
+        return !updateMode && useDayColumnSwitch.isChecked() && availableDays.size() > 1;
+    }
+
+    private boolean shouldSplitByDay() {
+        return canSplitByDay() && splitByDayCheckBox.isChecked();
     }
 
     private void showDaySelectionDialog() {
@@ -381,7 +405,10 @@ public class ImportActivity extends LocalizedActivity {
             bookNameInput.setError(Lang.text(ImportActivity.this, R.string.ui_8718a80eddfb));
             return;
         }
-        if (currentResult == null || currentResult.countValidRowsForDays(selectedDaysForFiltering()) == 0) {
+        Map<String, List<VocabItem>> dayBooks = currentResult != null && shouldSplitByDay()
+                ? currentResult.toVocabItemsByDay(selectedDays) : null;
+        if (currentResult == null || (dayBooks == null
+                ? currentResult.countValidRowsForDays(selectedDaysForFiltering()) == 0 : dayBooks.isEmpty())) {
             Toast.makeText(this, Lang.text(ImportActivity.this, R.string.ui_7a9a46dcce0b), Toast.LENGTH_SHORT).show();
             return;
         }
@@ -393,6 +420,15 @@ public class ImportActivity extends LocalizedActivity {
                 MergeResult result = db.mergeBookWords(updateBookId, source,
                         currentResult.toVocabItems(selectedDaysForFiltering()));
                 Toast.makeText(this, getString(R.string.merge_summary, result.getAddedCount(), result.getUpdatedCount(), result.getMatchedCount(), result.getKeptOldCount()), Toast.LENGTH_LONG).show();
+                setResult(RESULT_OK);
+                finish();
+            } else if (dayBooks != null) {
+                Map<String, List<VocabItem>> namedBooks = new LinkedHashMap<>();
+                for (Map.Entry<String, List<VocabItem>> entry : dayBooks.entrySet()) {
+                    namedBooks.put(getString(R.string.import_day_book_name, name, entry.getKey()), entry.getValue());
+                }
+                db.createBooksWithWords(namedBooks, source);
+                Toast.makeText(this, getString(R.string.import_split_created, namedBooks.size()), Toast.LENGTH_LONG).show();
                 setResult(RESULT_OK);
                 finish();
             } else {

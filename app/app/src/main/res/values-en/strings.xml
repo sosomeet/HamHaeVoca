@@ -305,4 +305,7 @@
     <string name="writing_answer_hint">Type your answer</string>
     <string name="book_action_choice_exam">Multiple-choice Quiz</string>
     <string name="book_action_word_matching">Word Matching</string>
+    <string name="import_split_by_day">Create a book for each Day (skip undated words)</string>
+    <string name="import_split_book_count">Books to create: %1$d</string>
+    <string name="import_split_created">Created %1$d books by Day.</string>
 </resources>

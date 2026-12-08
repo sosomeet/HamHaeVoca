@@ -305,4 +305,7 @@
     <string name="writing_answer_hint">回答を入力</string>
     <string name="book_action_choice_exam">選択式テスト</string>
     <string name="book_action_word_matching">単語マッチング</string>
+    <string name="import_split_by_day">Dayごとに単語帳を作成（Dayがない単語は除外）</string>
+    <string name="import_split_book_count">作成する単語帳：%1$d冊</string>
+    <string name="import_split_created">Dayごとの単語帳を%1$d冊作成しました。</string>
 </resources>

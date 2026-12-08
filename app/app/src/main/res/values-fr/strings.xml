@@ -305,4 +305,7 @@
     <string name="writing_answer_hint">Saisissez votre réponse</string>
     <string name="book_action_choice_exam">QCM</string>
     <string name="book_action_word_matching">Association de mots</string>
+    <string name="import_split_by_day">Créer une liste par Day (ignorer les mots sans Day)</string>
+    <string name="import_split_book_count">Listes à créer : %1$d</string>
+    <string name="import_split_created">Listes créées par Day : %1$d.</string>
 </resources>

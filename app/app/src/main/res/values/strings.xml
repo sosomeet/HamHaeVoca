@@ -305,4 +305,8 @@
     <string name="writing_answer_hint">답안을 입력하세요</string>
     <string name="book_action_choice_exam">선택 시험</string>
     <string name="book_action_word_matching">단어 맞추기</string>
+    <string name="import_split_by_day">Day별 단어장 만들기 (Day가 없는 단어 제외)</string>
+    <string name="import_split_book_count">만들 단어장: %1$d개</string>
+    <string name="import_split_created">Day별 단어장 %1$d개를 만들었습니다.</string>
+    <string name="import_day_book_name" translatable="false">%1$s - Day %2$s</string>
 </resources>

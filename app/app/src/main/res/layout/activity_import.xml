@@ -9,6 +9,7 @@
         <Switch ns0:id="@+id/useDayColumnSwitch" ns0:layout_width="match_parent" ns0:layout_height="wrap_content" ns0:layout_marginTop="12dp" ns0:checked="true" ns0:text="@string/ui_a1f70d1fecd3" ns0:textColor="@color/text_primary" ns0:textSize="15sp" />
         <Button ns0:id="@+id/dayFilterButton" style="@style/SecondaryButton" ns0:layout_width="match_parent" ns0:layout_height="wrap_content" ns0:layout_marginTop="12dp" ns0:enabled="false" ns0:text="@string/ui_65a4ffcb1f65" />
         <TextView ns0:id="@+id/daySelectionText" style="@style/CaptionText" ns0:layout_width="match_parent" ns0:layout_height="wrap_content" ns0:layout_marginTop="6dp" ns0:text="@string/ui_9d72c91ea0ad" />
+        <CheckBox ns0:id="@+id/splitByDayCheckBox" ns0:layout_width="match_parent" ns0:layout_height="wrap_content" ns0:layout_marginTop="8dp" ns0:minHeight="48dp" ns0:text="@string/import_split_by_day" ns0:visibility="gone" />
         <Button ns0:id="@+id/saveImportButton" style="@style/PrimaryButton" ns0:layout_width="match_parent" ns0:layout_height="wrap_content" ns0:layout_marginTop="12dp" ns0:text="@string/ui_a8d1cf734a34" />
         <TextView ns0:id="@+id/importSummary" style="@style/BodyText" ns0:layout_width="match_parent" ns0:layout_height="wrap_content" ns0:layout_marginTop="14dp" ns0:background="@drawable/bg_card" ns0:padding="14dp" ns0:text="@string/ui_6072a8450289" />
         <LinearLayout ns0:id="@+id/previewContainer" ns0:layout_width="match_parent" ns0:layout_height="wrap_content" ns0:layout_marginTop="8dp" ns0:orientation="vertical" />

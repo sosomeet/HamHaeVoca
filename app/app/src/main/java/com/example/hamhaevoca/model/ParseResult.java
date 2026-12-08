@@ -4,7 +4,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public class ParseResult {
@@ -68,14 +70,34 @@ public class ParseResult {
         return seen.size();
     }
 
+    public Map<String, List<VocabItem>> toVocabItemsByDay(Set<String> selectedDays) {
+        Map<String, List<ParsedRow>> byDay = new LinkedHashMap<>();
+        for (String day : getAvailableDays()) {
+            if (selectedDays.contains(day)) byDay.put(day, new ArrayList<>());
+        }
+        for (ParsedRow row : rows) {
+            List<ParsedRow> group = byDay.get(row.getDay());
+            if (group != null) group.add(row);
+        }
+        Map<String, List<VocabItem>> result = new LinkedHashMap<>();
+        for (Map.Entry<String, List<ParsedRow>> entry : byDay.entrySet()) {
+            result.put(entry.getKey(), toVocabItems(entry.getValue(), null));
+        }
+        return result;
+    }
+
     public List<VocabItem> toVocabItems() {
         return toVocabItems(null);
     }
 
     public List<VocabItem> toVocabItems(Set<String> selectedDays) {
+        return toVocabItems(rows, selectedDays);
+    }
+
+    private List<VocabItem> toVocabItems(List<ParsedRow> sourceRows, Set<String> selectedDays) {
         List<VocabItem> items = new ArrayList<VocabItem>();
         Set<String> seen = new LinkedHashSet<String>();
-        for (ParsedRow row : rows) {
+        for (ParsedRow row : sourceRows) {
             if (shouldInclude(row, selectedDays) && seen.add(wordKey(row))) {
                 VocabItem item = new VocabItem(row.getTerm(), row.getMeaning());
                 item.setExample(row.getExample());

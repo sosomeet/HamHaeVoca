@@ -305,4 +305,7 @@
     <string name="writing_answer_hint">Escribe tu respuesta</string>
     <string name="book_action_choice_exam">Examen de opción múltiple</string>
     <string name="book_action_word_matching">Emparejar palabras</string>
+    <string name="import_split_by_day">Crear una lista por Day (omitir palabras sin Day)</string>
+    <string name="import_split_book_count">Listas por crear: %1$d</string>
+    <string name="import_split_created">Listas creadas por Day: %1$d.</string>
 </resources>

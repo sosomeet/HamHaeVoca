@@ -305,4 +305,7 @@
     <string name="writing_answer_hint">Nhập câu trả lời</string>
     <string name="book_action_choice_exam">Trắc nghiệm</string>
     <string name="book_action_word_matching">Ghép từ</string>
+    <string name="import_split_by_day">Tạo sổ từ theo từng Day (bỏ qua từ không có Day)</string>
+    <string name="import_split_book_count">Số sổ từ sẽ tạo: %1$d</string>
+    <string name="import_split_created">Đã tạo %1$d sổ từ theo Day.</string>
 </resources>

@@ -194,36 +194,54 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
-            String timestamp = now();
-            ContentValues bookValues = new ContentValues();
-            bookValues.put("name", name);
-            bookValues.put("source_type", sourceType);
-            bookValues.put("created_at", timestamp);
-            bookValues.put("updated_at", timestamp);
-            long bookId = db.insertOrThrow("books", null, bookValues);
-
-            int order = 1;
-            for (VocabItem item : items) {
-                ContentValues values = new ContentValues();
-                values.put("book_id", bookId);
-                values.put("term", item.getTerm());
-                values.put("meaning", item.getMeaning());
-                values.put("example", item.getExample());
-                values.put("past", item.getPast());
-                values.put("past_participle", item.getPastParticiple());
-                values.put("sort_order", order++);
-                values.put("memorized", 0);
-                values.put("correct_count", 0);
-                values.put("incorrect_count", 0);
-                values.put("created_at", timestamp);
-                values.put("updated_at", timestamp);
-                db.insertOrThrow("words", null, values);
-            }
+            long bookId = insertBookWithWords(db, name, sourceType, items);
             db.setTransactionSuccessful();
             return bookId;
         } finally {
             db.endTransaction();
         }
+    }
+
+    public void createBooksWithWords(Map<String, List<VocabItem>> books, String sourceType) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            for (Map.Entry<String, List<VocabItem>> book : books.entrySet()) {
+                insertBookWithWords(db, book.getKey(), sourceType, book.getValue());
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    private long insertBookWithWords(SQLiteDatabase db, String name, String sourceType, List<VocabItem> items) {
+        String timestamp = now();
+        ContentValues bookValues = new ContentValues();
+        bookValues.put("name", name);
+        bookValues.put("source_type", sourceType);
+        bookValues.put("created_at", timestamp);
+        bookValues.put("updated_at", timestamp);
+        long bookId = db.insertOrThrow("books", null, bookValues);
+
+        int order = 1;
+        for (VocabItem item : items) {
+            ContentValues values = new ContentValues();
+            values.put("book_id", bookId);
+            values.put("term", item.getTerm());
+            values.put("meaning", item.getMeaning());
+            values.put("example", item.getExample());
+            values.put("past", item.getPast());
+            values.put("past_participle", item.getPastParticiple());
+            values.put("sort_order", order++);
+            values.put("memorized", 0);
+            values.put("correct_count", 0);
+            values.put("incorrect_count", 0);
+            values.put("created_at", timestamp);
+            values.put("updated_at", timestamp);
+            db.insertOrThrow("words", null, values);
+        }
+        return bookId;
     }
 
     /**
