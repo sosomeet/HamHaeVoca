@@ -79,7 +79,7 @@
     <string name="ui_c0673beaa4fd">단어장 불러오기</string>
     <string name="ui_1a2d58dc2995">파일을 선택해 주세요.</string>
     <string name="ui_0d7b33c6fd8a">단어장 이름</string>
-    <string name="ui_f78880e03b3a">TXT / CSV / TSV / XLSX 파일 선택</string>
+    <string name="ui_f78880e03b3a">파일 가져오기</string>
     <string name="ui_17eba712d3e6">선택한 파일 없음</string>
     <string name="ui_ca2d839b99ff">또는 내용을 직접 붙여넣으세요.\n예: apple[TAB]사과[TAB]2</string>
     <string name="ui_a1f70d1fecd3">세 번째 열을 Day로 사용</string>
@@ -310,4 +310,9 @@
     <string name="import_split_created">Day별 단어장 %1$d개를 만들었습니다.</string>
     <string name="import_day_book_name" translatable="false">%1$s - Day %2$s</string>
     <string name="select_all_books">모두 선택</string>
+    <string name="import_zip_hint">ZIP의 단어장 파일을 각각 새 단어장으로 가져올 수 있습니다.</string>
+    <string name="import_zip_create_only">ZIP은 새 단어장 가져오기에서 사용할 수 있습니다.</string>
+    <string name="import_zip_skipped">제외된 파일: %1$s</string>
+    <string name="import_zip_no_books">ZIP에 가져올 단어장이 없습니다.</string>
+    <string name="import_zip_created">ZIP에서 단어장 %1$d개를 만들었습니다.</string>
 </resources>

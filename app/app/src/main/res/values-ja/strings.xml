@@ -79,7 +79,7 @@
     <string name="ui_c0673beaa4fd">単語帳をインポート</string>
     <string name="ui_1a2d58dc2995">ファイルを選択してください。</string>
     <string name="ui_0d7b33c6fd8a">単語帳名</string>
-    <string name="ui_f78880e03b3a">TXT / CSV / TSV / XLSXファイルを選択</string>
+    <string name="ui_f78880e03b3a">ファイルを取り込む</string>
     <string name="ui_17eba712d3e6">ファイル未選択</string>
     <string name="ui_ca2d839b99ff">または内容を直接貼り付けます。\n例：apple[TAB]りんご[TAB]2</string>
     <string name="ui_a1f70d1fecd3">3列目をDayとして使用</string>
@@ -309,4 +309,9 @@
     <string name="import_split_book_count">作成する単語帳：%1$d冊</string>
     <string name="import_split_created">Dayごとの単語帳を%1$d冊作成しました。</string>
     <string name="select_all_books">すべて選択</string>
+    <string name="import_zip_hint">ZIP内の各ファイルを別々の単語帳として取り込めます。</string>
+    <string name="import_zip_create_only">ZIPは新規単語帳の作成に使えます。</string>
+    <string name="import_zip_skipped">除外ファイル：%1$s</string>
+    <string name="import_zip_no_books">ZIPに取り込める単語帳がありません。</string>
+    <string name="import_zip_created">ZIPから単語帳を%1$d冊作成しました。</string>
 </resources>

@@ -28,6 +28,7 @@ import com.example.hamhaevoca.model.ParsedRow;
 import com.example.hamhaevoca.model.VocabItem;
 import com.example.hamhaevoca.parser.DelimitedTextParser;
 import com.example.hamhaevoca.parser.XlsxParser;
+import com.example.hamhaevoca.parser.ZipBookParser;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -60,6 +61,7 @@ public class ImportActivity extends LocalizedActivity {
     private final LinkedHashSet<String> selectedDays = new LinkedHashSet<String>();
 
     private ParseResult currentResult;
+    private ZipBookParser.Result zipResult;
     private Uri selectedUri;
     private String selectedFileName;
     private long updateBookId = -1;
@@ -101,6 +103,7 @@ public class ImportActivity extends LocalizedActivity {
         dayFilterButton.setEnabled(false);
 
         configureMode();
+        if (!updateMode) descriptionText.append("\n" + getString(R.string.import_zip_hint));
     }
 
     private void configureMode() {
@@ -141,7 +144,7 @@ public class ImportActivity extends LocalizedActivity {
         selectedUri = data.getData();
         selectedFileName = queryDisplayName(selectedUri);
         selectedFileText.setText(Lang.text(ImportActivity.this, R.string.ui_0c46f732956b) + selectedFileName);
-        if (!updateMode && bookNameInput.getText().toString().trim().isEmpty()) {
+        if (!updateMode && !isZipFile() && bookNameInput.getText().toString().trim().isEmpty()) {
             String base = selectedFileName == null ? Lang.text(ImportActivity.this, R.string.ui_d455c82a86bc)
                     : selectedFileName.replaceFirst("\\.[^.]+$", "");
             bookNameInput.setText(base);
@@ -163,11 +166,21 @@ public class ImportActivity extends LocalizedActivity {
     }
 
     private void parseCurrentInput() {
+        currentResult = null;
+        zipResult = null;
+        boolean zipFile = isZipFile();
+        bookNameInput.setVisibility(zipFile ? View.GONE : View.VISIBLE);
+        useDayColumnSwitch.setVisibility(zipFile ? View.GONE : View.VISIBLE);
         try {
             if (selectedUri != null) {
                 String lower = selectedFileName == null ? ""
                         : selectedFileName.toLowerCase(Locale.US);
-                if (lower.endsWith(".xlsx")) {
+                if (zipFile) {
+                    if (updateMode) throw new IllegalArgumentException(getString(R.string.import_zip_create_only));
+                    zipResult = ZipBookParser.parse(readBytes(selectedUri));
+                    showZipResult();
+                    return;
+                } else if (lower.endsWith(".xlsx")) {
                     InputStream input = getContentResolver().openInputStream(selectedUri);
                     if (input == null) throw new IllegalArgumentException(Lang.text(ImportActivity.this, R.string.ui_bbba049b6423));
                     try {
@@ -201,6 +214,27 @@ public class ImportActivity extends LocalizedActivity {
             updateDaySelectionControls();
             saveButton.setEnabled(false);
         }
+    }
+
+    private boolean isZipFile() {
+        return "zip".equals(sourceType(selectedFileName));
+    }
+
+    private void showZipResult() {
+        availableDays.clear();
+        selectedDays.clear();
+        updateDaySelectionControls();
+        previewContainer.removeAllViews();
+        StringBuilder summary = new StringBuilder(getString(R.string.import_split_book_count, zipResult.books.size()));
+        for (Map.Entry<String, List<VocabItem>> book : zipResult.books.entrySet()) {
+            summary.append('\n').append(book.getKey()).append(" (").append(book.getValue().size()).append(')');
+        }
+        for (String file : zipResult.skipped) {
+            summary.append('\n').append(getString(R.string.import_zip_skipped, file));
+        }
+        if (zipResult.books.isEmpty()) summary.append('\n').append(getString(R.string.import_zip_no_books));
+        summaryText.setText(summary);
+        saveButton.setEnabled(!zipResult.books.isEmpty());
     }
 
     private byte[] readBytes(Uri uri) throws Exception {
@@ -318,7 +352,7 @@ public class ImportActivity extends LocalizedActivity {
 
     private void updateDaySelectionControls() {
         splitByDayCheckBox.setVisibility(canSplitByDay() ? View.VISIBLE : View.GONE);
-        if (!useDayColumnSwitch.isChecked()) {
+        if (isZipFile() || !useDayColumnSwitch.isChecked()) {
             daySelectionText.setVisibility(View.GONE);
             dayFilterButton.setVisibility(View.GONE);
             dayFilterButton.setEnabled(false);
@@ -400,6 +434,20 @@ public class ImportActivity extends LocalizedActivity {
     }
 
     private void saveBook() {
+        if (zipResult != null) {
+            if (zipResult.books.isEmpty()) return;
+            saveButton.setEnabled(false);
+            try {
+                DatabaseHelper.getInstance(this).createBooksWithWords(zipResult.books, "zip");
+                Toast.makeText(this, getString(R.string.import_zip_created, zipResult.books.size()), Toast.LENGTH_LONG).show();
+                setResult(RESULT_OK);
+                finish();
+            } catch (Exception error) {
+                saveButton.setEnabled(true);
+                Toast.makeText(this, getString(R.string.ui_1c93b1b04454) + safeMessage(error), Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
         String name = bookNameInput.getText().toString().trim();
         if (name.isEmpty()) {
             bookNameInput.setError(Lang.text(ImportActivity.this, R.string.ui_8718a80eddfb));

@@ -79,7 +79,7 @@
     <string name="ui_c0673beaa4fd">Import wordbook</string>
     <string name="ui_1a2d58dc2995">Please select a file.</string>
     <string name="ui_0d7b33c6fd8a">Wordbook name</string>
-    <string name="ui_f78880e03b3a">Choose TXT / CSV / TSV / XLSX file</string>
+    <string name="ui_f78880e03b3a">Import file</string>
     <string name="ui_17eba712d3e6">No file selected</string>
     <string name="ui_ca2d839b99ff">Or paste content directly.\nExample: apple[TAB]meaning[TAB]2</string>
     <string name="ui_a1f70d1fecd3">Use third column as Day</string>
@@ -309,4 +309,9 @@
     <string name="import_split_book_count">Books to create: %1$d</string>
     <string name="import_split_created">Created %1$d books by Day.</string>
     <string name="select_all_books">Select all</string>
+    <string name="import_zip_hint">Import the wordbook files in a ZIP as separate books.</string>
+    <string name="import_zip_create_only">ZIP files can only create new books.</string>
+    <string name="import_zip_skipped">Skipped file: %1$s</string>
+    <string name="import_zip_no_books">The ZIP contains no books to import.</string>
+    <string name="import_zip_created">Created %1$d books from the ZIP.</string>
 </resources>

@@ -9,6 +9,7 @@ import org.xmlpull.v1.XmlPullParser;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -19,6 +20,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 public final class XlsxParser {
+    private static final int MAX_EXPANDED_BYTES = 32 * 1024 * 1024;
     private XlsxParser() {}
 
     public static ParseResult parseFirstSheet(InputStream input) throws Exception {
@@ -36,16 +38,19 @@ public final class XlsxParser {
         try {
             ZipEntry entry;
             byte[] buffer = new byte[8192];
+            int total = 0;
             while ((entry = zip.getNextEntry()) != null) {
                 String name = entry.getName();
-                if ("xl/sharedStrings.xml".equals(name) ||
-                        (name.startsWith("xl/worksheets/sheet") && name.endsWith(".xml"))) {
-                    ByteArrayOutputStream out = new ByteArrayOutputStream();
-                    int read;
-                    while ((read = zip.read(buffer)) != -1) out.write(buffer, 0, read);
-                    result.put(name, out.toByteArray());
+                boolean required = "xl/sharedStrings.xml".equals(name)
+                        || (name.startsWith("xl/worksheets/sheet") && name.endsWith(".xml"));
+                ByteArrayOutputStream out = required ? new ByteArrayOutputStream() : null;
+                int read;
+                while ((read = zip.read(buffer)) != -1) {
+                    total += read;
+                    if (total > MAX_EXPANDED_BYTES) throw new IOException("Excel file exceeds 32 MB after extraction.");
+                    if (required) out.write(buffer, 0, read);
                 }
-                zip.closeEntry();
+                if (required) result.put(name, out.toByteArray());
             }
         } finally {
             zip.close();

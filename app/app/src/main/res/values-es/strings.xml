@@ -79,7 +79,7 @@
     <string name="ui_c0673beaa4fd">Importar lista</string>
     <string name="ui_1a2d58dc2995">Selecciona un archivo.</string>
     <string name="ui_0d7b33c6fd8a">Nombre de la lista</string>
-    <string name="ui_f78880e03b3a">Elegir archivo TXT / CSV / TSV / XLSX</string>
+    <string name="ui_f78880e03b3a">Importar archivo</string>
     <string name="ui_17eba712d3e6">No hay archivo seleccionado</string>
     <string name="ui_ca2d839b99ff">O pega el contenido directamente.\nEjemplo: apple[TAB]manzana[TAB]2</string>
     <string name="ui_a1f70d1fecd3">Usar tercera columna como día</string>
@@ -309,4 +309,9 @@
     <string name="import_split_book_count">Listas por crear: %1$d</string>
     <string name="import_split_created">Listas creadas por Day: %1$d.</string>
     <string name="select_all_books">Seleccionar todo</string>
+    <string name="import_zip_hint">Importa los archivos ZIP como listas separadas.</string>
+    <string name="import_zip_create_only">El ZIP solo permite crear listas nuevas.</string>
+    <string name="import_zip_skipped">Archivo omitido: %1$s</string>
+    <string name="import_zip_no_books">El ZIP no contiene listas para importar.</string>
+    <string name="import_zip_created">Listas creadas desde el ZIP: %1$d.</string>
 </resources>
